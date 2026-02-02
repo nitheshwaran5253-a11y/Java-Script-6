@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Budget Tracker</title>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            display: flex;
+            justify-content: center;
+            padding-top: 30px;
+        }
+
+        .container {
+            background: #fff;
+            width: 420px;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .summary {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+
+        .summary div {
+            padding: 10px;
+            border-radius: 5px;
+            width: 30%;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .income {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .expense {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .balance {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .form {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        input, select {
+            padding: 6px;
+            font-size: 14px;
+            flex: 1;
+        }
+
+        button {
+            padding: 6px 10px;
+            background: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        .filter {
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px;
+            margin-bottom: 6px;
+            border-radius: 4px;
+        }
+
+        li.income {
+            background: #e6ffed;
+        }
+
+        li.expense {
+            background: #ffe6e6;
+        }
+
+        .delete {
+            background: red;
+            color: white;
+            border: none;
+            padding: 4px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        canvas {
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>💰 Budget Tracker</h1>
+
+    <!-- Summary -->
+    <div class="summary">
+        <div class="income">Income<br>₹<span id="totalIncome">0</span></div>
+        <div class="expense">Expense<br>₹<span id="totalExpense">0</span></div>
+        <div class="balance">Balance<br>₹<span id="balance">0</span></div>
+    </div>
+
+    <!-- Add Transaction -->
+    <div class="form">
+        <input type="text" id="description" placeholder="Description">
+        <input type="number" id="amount" placeholder="Amount">
+        <select id="type">
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+        </select>
+        <button onclick="addTransaction()">Add</button>
+    </div>
+
+    <!-- Filter -->
+    <div class="filter">
+        <select id="filterType" onchange="renderTransactions()">
+            <option value="all">All</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+        </select>
+    </div>
+
+    <!-- Transactions -->
+    <ul id="transactionList"></ul>
+
+    <!-- Chart -->
+    <canvas id="budgetChart"></canvas>
+</div>
+
+<script>
+    let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+    let chart;
+
+    function addTransaction() {
+        const desc = document.getElementById("description").value.trim();
+        const amount = Number(document.getElementById("amount").value);
+        const type = document.getElementById("type").value;
+
+        if (desc === "" || amount <= 0) {
+            alert("Please enter valid details");
+            return;
+        }
+
+        transactions.push({ desc, amount, type });
+        saveAndRender();
+
+        document.getElementById("description").value = "";
+        document.getElementById("amount").value = "";
+    }
+
+    function deleteTransaction(index) {
+        transactions.splice(index, 1);
+        saveAndRender();
+    }
+
+    function renderTransactions() {
+        const list = document.getElementById("transactionList");
+        const filter = document.getElementById("filterType").value;
+        list.innerHTML = "";
+
+        transactions.forEach((t, index) => {
+            if (filter !== "all" && t.type !== filter) return;
+
+            const li = document.createElement("li");
+            li.className = t.type;
+            li.innerHTML = `
+                ${t.desc} - ₹${t.amount}
+                <button class="delete" onclick="deleteTransaction(${index})">X</button>
+            `;
+            list.appendChild(li);
+        });
+
+        updateTotals();
+        updateChart();
+    }
+
+    function updateTotals() {
+        let income = 0, expense = 0;
+
+        transactions.forEach(t => {
+            if (t.type === "income") income += t.amount;
+            else expense += t.amount;
+        });
+
+        document.getElementById("totalIncome").textContent = income;
+        document.getElementById("totalExpense").textContent = expense;
+        document.getElementById("balance").textContent = income - expense;
+    }
+
+    function updateChart() {
+        const income = transactions
+            .filter(t => t.type === "income")
+            .reduce((sum, t) => sum + t.amount, 0);
+
+        const expense = transactions
+            .filter(t => t.type === "expense")
+            .reduce((sum, t) => sum + t.amount, 0);
+
+        if (chart) chart.destroy();
+
+        const ctx = document.getElementById("budgetChart");
+        chart = new Chart(ctx, {
+            type: "pie",
+            data: {
+                labels: ["Income", "Expense"],
+                datasets: [{
+                    data: [income, expense],
+                    backgroundColor: ["green", "red"]
+                }]
+            }
+        });
+    }
+
+    function saveAndRender() {
+        localStorage.setItem("transactions", JSON.stringify(transactions));
+        renderTransactions();
+    }
+
+    renderTransactions();
+</script>
+
+</body>
+</html>
